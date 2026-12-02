@@ -36,6 +36,13 @@
       "when": 1795096056778,
       "tag": "0004_okr_kr_observacoes_cancelamento",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796232875948,
+      "tag": "0005_okr_progresso_status_automatico",
+      "breakpoints": true
     }
   ]
 }

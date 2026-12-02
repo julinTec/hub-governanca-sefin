@@ -1702,6 +1702,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      okr_recalcular_kr: { Args: { p_kr_id: string }; Returns: undefined }
+      okr_recalcular_objetivo: {
+        Args: { p_objetivo_id: string }
+        Returns: undefined
+      }
+      okr_status_norm: { Args: { s: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "user"
