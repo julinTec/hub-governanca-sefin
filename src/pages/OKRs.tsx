@@ -18,7 +18,7 @@ import { Plus, Pencil, Trash2, ChevronDown, Target, ClipboardList, X, Upload, La
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ImportarPlanilhaDialog from '@/components/okrs/ImportarPlanilhaDialog';
-import OKRDashboardGerencial from '@/components/okrs/OKRDashboardGerencial';
+import OKRDashboardGerencial, { progressoDoKr } from '@/components/okrs/OKRDashboardGerencial';
 import OKRResumoExecutivo from '@/components/okrs/OKRResumoExecutivo';
 import OKRPainelBI from '@/components/okrs/OKRPainelBI';
 import { exportOkrWorkbook } from '@/lib/okrExport';
@@ -545,7 +545,7 @@ export default function OKRs() {
         onOpenChange={(o) => { setAcoesDataOpen(o); if (!o) fetchAll(); }}
         acoes={acoes.filter((a) => !keyResults.some((k) => k.id === a.key_result_id && krCancelado(k)))}
         keyResults={keyResults}
-        onStatusChanged={(id, status) => setAcoes((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)))}
+        onStatusChanged={(id, status) => { setAcoes((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a))); setTimeout(() => fetchAll(), 600); }}
       />
       <ImportarPlanilhaDialog
         open={importOpen}
@@ -764,9 +764,9 @@ export default function OKRs() {
                                   <div className="flex items-center gap-2">
                                     <span className="text-muted-foreground text-xs">Progresso:</span>
                                     <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                                      <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${kr.percentual || 0}%` }} />
+                                      <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${progressoDoKr(kr, getAcoesForKr(kr.id)).pct}%` }} />
                                     </div>
-                                    <span className="text-xs font-medium">{kr.percentual || 0}%</span>
+                                    <span className="text-xs font-medium">{progressoDoKr(kr, getAcoesForKr(kr.id)).pct}%</span>
                                   </div>
                                 </div>
                                 {kr.fonte_dados && <div><span className="text-muted-foreground">Fonte:</span> {kr.fonte_dados}</div>}

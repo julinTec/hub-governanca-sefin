@@ -10,7 +10,7 @@ import StatusBadge from '@/components/shared/StatusBadge';
 import { Loader2, Target, Search, X, AlertTriangle, LayoutDashboard, CalendarDays, BarChart3, Ban } from 'lucide-react';
 import { krCancelado } from '@/lib/okrStatus';
 import ModuleHeader from '@/components/shared/ModuleHeader';
-import OKRDashboardGerencial from '@/components/okrs/OKRDashboardGerencial';
+import OKRDashboardGerencial, { progressoDoKr } from '@/components/okrs/OKRDashboardGerencial';
 import OKRAcoesPorData from '@/components/okrs/OKRAcoesPorData';
 import OKRPainelBI from '@/components/okrs/OKRPainelBI';
 import { fmtDateBr } from '@/lib/utils';
@@ -405,9 +405,9 @@ export default function PublicoOkrsView({ token }: { token: string }) {
                                   <div className="flex items-center gap-2">
                                     <span className="text-muted-foreground text-xs">Progresso:</span>
                                     <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                                      <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${kr.percentual || 0}%` }} />
+                                      <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${progressoDoKr(kr, kr.acoes).pct}%` }} />
                                     </div>
-                                    <span className="text-xs font-medium">{kr.percentual || 0}%</span>
+                                    <span className="text-xs font-medium">{progressoDoKr(kr, kr.acoes).pct}%</span>
                                   </div>
                                 </div>
                               </div>
