@@ -54,36 +54,59 @@ const ENDPOINTS: EndpointDef[] = [
     chave: 'previsao',
     titulo: 'API Pública — Previsão de Arrecadação',
     descricao:
-      'Resumo geral (uma linha por categoria: modelo vencedor, MAPE, taxa de crescimento, total previsto por cenário) da última execução concluída. Não requer autenticação. Adicione ?detalhe=1 na URL pra incluir o JSON técnico completo por categoria (séries, coeficientes, ACF/PACF).',
+      'Última execução concluída da previsão. Não requer autenticação. Traz: resumo por categoria (modelo da projeção — Random Forest no Extra Judicial e no Rendimento, SARIMAX no Judicial — com MAPE e R², além do modelo de menor MAPE no backtest só para comparação); totais por ano civil (realizado, previsto por cenário e estimativa de fechamento), no total e por categoria; meta estratégica de 2026; e o Simulado (Laboratório de Modelos) por ano. Adicione ?detalhe=1 na URL para incluir o JSON técnico completo por categoria (séries, coeficientes, ACF/PACF).',
     url: `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/previsao-public-api`,
     exemploJson: `{
+  "versao_api": "2026-12-11",
   "execucao_id": "uuid",
-  "disparada_em": "2026-10-02T09:31:09Z",
-  "concluida_em": "2026-10-02T09:33:40Z",
-  "meses_teste": 12,
-  "horizonte_meses": 6,
+  "disparada_em": "2026-12-11T10:56:21Z",
+  "concluida_em": "2026-12-11T10:59:03Z",
+  "meses_teste": 10,
+  "horizonte_meses": 74,
+  "meta_estrategica_2026": 512971024.06,
   "resumo": {
-    "gerado_em": "2026-10-02T09:33:40Z",
-    "meses_teste": 12,
-    "horizonte_meses": 6,
-    "total_previsto_geral_cenario_base": 376356384.89,
     "categorias": [
       {
-        "categoria": "Judicial",
-        "alvo": "Tipo Judiciais",
+        "categoria": "Extra Judicial",
+        "modelo_projecao": "Random Forest",
+        "mape_modelo_projecao_pct": 26.34,
+        "r2_modelo_projecao": -5.7427,
         "modelo_vencedor": "SARIMAX Padronizado",
-        "mape_vencedor_pct": 9.07,
-        "r2_vencedor": 0.4681,
-        "diebold_mariano_significante": true,
-        "vencedor_estavel_entre_janelas": false,
-        "ultimo_mes_historico": "2026-06-01",
-        "valor_ultimo_mes_historico": 20597140.41,
-        "taxa_crescimento_cenario_base_pct": 6.79,
-        "total_previsto_cenario_conservador": 115407687.35,
-        "total_previsto_cenario_base": 117131545.36,
-        "total_previsto_cenario_otimista": 118885754.14,
-        "projecao_usa_modelo_vencedor": true
+        "mape_vencedor_pct": 18.42,
+        "projecao_usa_modelo_vencedor": false,
+        "ultimo_mes_historico": "2026-11-01",
+        "valor_ultimo_mes_historico": 7977165.53
       }
+    ]
+  },
+  "totais_por_ano": {
+    "total": [
+      {
+        "ano": 2026,
+        "meses_realizados": 11,
+        "meses_previstos": 1,
+        "realizado": 480686643.94,
+        "previsto_conservador": 42069370.47,
+        "previsto_base": 42233868.67,
+        "previsto_otimista": 42398553.79,
+        "estimativa_fechamento_base": 522920512.61
+      },
+      {
+        "ano": 2027,
+        "meses_realizados": 0,
+        "meses_previstos": 12,
+        "realizado": 0,
+        "previsto_conservador": 587182258.57,
+        "previsto_base": 607613855.65,
+        "previsto_otimista": 628511334.47,
+        "estimativa_fechamento_base": 607613855.65
+      }
+    ],
+    "por_categoria": { "Judicial": [], "Extra Judicial": [], "Rendimento": [] }
+  },
+  "simulado_por_ano": {
+    "Total": [
+      { "ano": 2027, "conservador": 499524545.91, "base": 591551565.65, "otimista": 719407634.11 }
     ]
   }
 }`,

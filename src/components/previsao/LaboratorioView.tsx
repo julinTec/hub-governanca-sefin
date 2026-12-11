@@ -80,8 +80,8 @@ const COR_DESAFIANTE = '#d97706';
 const configGrafico: ChartConfig = {
   real: { label: 'Realizado', color: COR_REAL },
   oficial: { label: 'Oficial (base)', color: COR_OFICIAL },
-  desafiante: { label: 'Desafiante (base)', color: COR_DESAFIANTE },
-  faixa: { label: 'Desafiante: conservador–otimista', color: COR_DESAFIANTE },
+  desafiante: { label: 'Simulado (base)', color: COR_DESAFIANTE },
+  faixa: { label: 'Simulado: conservador–otimista', color: COR_DESAFIANTE },
 };
 
 export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio; categorias: Record<string, CategoriaResultado> }) {
@@ -167,7 +167,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
     <div className="min-w-0 space-y-6">
       <Alert>
         <FlaskConical className="h-4 w-4" />
-        <AlertTitle>Projeção desafiante — não oficial</AlertTitle>
+        <AlertTitle>Projeção simulada — não oficial</AlertTitle>
         <AlertDescription>
           Roda junto com cada execução e fica ao lado da projeção oficial para comparação. Só vira oficial se a equipe aprovar, com base nos critérios de aceite da proposta
           (menor erro no total de 12 meses, viés abaixo de 5% e faixas que contêm o realizado).
@@ -183,7 +183,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
       {/* Oficial x desafiante por ano */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Oficial × desafiante por ano · {selecao}</CardTitle>
+          <CardTitle className="text-base">Oficial × simulado por ano · {selecao}</CardTitle>
           <CardDescription>{selecao === TOTAL ? 'Soma das 3 categorias.' : lab.desafiante.metodo[selecao]}</CardDescription>
         </CardHeader>
         <CardContent>
@@ -192,9 +192,9 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
               <TableRow>
                 <TableHead>Ano</TableHead>
                 <TableHead className="text-right">Oficial (base)</TableHead>
-                <TableHead className="text-right">Desafiante (base)</TableHead>
+                <TableHead className="text-right">Simulado (base)</TableHead>
                 <TableHead className="text-right">Diferença</TableHead>
-                <TableHead className="text-right">Desafiante: conservador – otimista</TableHead>
+                <TableHead className="text-right">Simulado: conservador – otimista</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -222,7 +222,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Mês a mês · {anoIni} e {anoIni + 1}</CardTitle>
-          <CardDescription>Realizado (critério do modelo), projeção oficial e desafiante com a faixa conservador–otimista.</CardDescription>
+          <CardDescription>Realizado (critério do modelo), projeção oficial e simulada com a faixa conservador–otimista.</CardDescription>
         </CardHeader>
         <CardContent>
           <ChartContainer config={configGrafico} className="aspect-auto h-[320px] w-full">
@@ -244,8 +244,8 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
           <div className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm" style={{ background: COR_REAL, opacity: 0.6 }} />Realizado</span>
             <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: COR_OFICIAL }} />Oficial</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2" style={{ borderColor: COR_DESAFIANTE }} />Desafiante</span>
-            <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm" style={{ background: COR_DESAFIANTE, opacity: 0.2 }} />Faixa do desafiante</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2" style={{ borderColor: COR_DESAFIANTE }} />Simulado</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-3 rounded-sm" style={{ background: COR_DESAFIANTE, opacity: 0.2 }} />Faixa do simulado</span>
           </div>
         </CardContent>
       </Card>
@@ -283,7 +283,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
             <p className="mt-3 text-xs text-muted-foreground">
               Viés negativo = o modelo previu abaixo do realizado. {lab.backtest.observacao}
               {lab.backtest.correcao_vies[selecao]?.aplicada &&
-                ` No desafiante de ${selecao}, a combinação foi corrigida pelo viés médio (×${lab.backtest.correcao_vies[selecao].fator.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}).`}
+                ` No simulado de ${selecao}, a combinação foi corrigida pelo viés médio (×${lab.backtest.correcao_vies[selecao].fator.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}).`}
               {(() => {
                 const c = lab.backtest.correcao_vies[selecao];
                 const t = c?.teste && 'janelas_avaliadas' in c.teste ? c.teste : null;
@@ -291,7 +291,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
                 const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
                 return ` Correção de viés desligada: testada fora da amostra em ${t.janelas_avaliadas} janelas, o erro no total de 12 meses ficaria em ${n(t.erro_abs_12m_com_correcao)}% (sem correção: ${n(t.erro_abs_12m_sem_correcao)}%) e a pior janela em ${n(t.pior_janela_com_correcao)}% (sem correção: ${n(t.pior_janela_sem_correcao)}%).`;
               })()}
-              {selecao === 'Rendimento' && ' Em Rendimento, o desafiante usa o modelo estrutural (ao lado), não estes modelos.'}
+              {selecao === 'Rendimento' && ' Em Rendimento, o simulado usa o modelo estrutural (ao lado), não estes modelos.'}
             </p>
           </CardContent>
         </Card>
@@ -370,7 +370,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Ano (desafiante base)</TableHead>
+                <TableHead>Ano (simulado base)</TableHead>
                 <TableHead className="text-right">Depósitos judiciais (0,28% a.m.)</TableHead>
                 <TableHead className="text-right">Aplicações (Selic)</TableHead>
                 <TableHead className="text-right">Rendimento</TableHead>

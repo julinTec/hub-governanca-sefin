@@ -98,14 +98,14 @@ export default function MetaVsProjecaoView({ categorias }: { categorias: Record<
     <Card>
       <CardHeader className="gap-3 sm:flex-row sm:items-end sm:justify-between sm:space-y-0">
         <div>
-          <CardTitle className="text-base">Projeção × meta de {anoBase}</CardTitle>
+          <CardTitle className="text-base">Projeção × meta estratégica de {anoBase}</CardTitle>
           <CardDescription>
-            Valores previstos de cada ano (soma das 3 categorias) e o % acumulado sobre a meta de {anoBase}. Altere a meta para recalcular os percentuais.
+            Valores previstos de cada ano (soma das 3 categorias) e o % acumulado sobre a meta estratégica de {anoBase}. Altere a meta para recalcular os percentuais.
           </CardDescription>
         </div>
         <div className="flex items-end gap-2">
           <div className="space-y-1">
-            <Label htmlFor="meta-base" className="text-xs">Meta {anoBase} (R$)</Label>
+            <Label htmlFor="meta-base" className="text-xs">Meta estratégica {anoBase} (R$)</Label>
             <Input
               id="meta-base"
               inputMode="decimal"
@@ -116,7 +116,7 @@ export default function MetaVsProjecaoView({ categorias }: { categorias: Record<
           </div>
           {!ehOficial && (
             <Button size="sm" variant="ghost" onClick={restaurar} title="Voltar para R$ 512.971.024,06">
-              Meta oficial
+              Meta estratégica
             </Button>
           )}
         </div>
@@ -135,7 +135,7 @@ export default function MetaVsProjecaoView({ categorias }: { categorias: Record<
           </TableHeader>
           <TableBody>
             <TableRow className="text-muted-foreground hover:bg-transparent">
-              <TableCell>{anoBase} (meta{ehOficial ? ' oficial' : ''})</TableCell>
+              <TableCell>{anoBase} (meta{ehOficial ? ' estratégica' : ''})</TableCell>
               <TableCell className="text-right tabular-nums">{brl(meta)}</TableCell>
               <TableCell className="text-right">—</TableCell>
               <TableCell className="text-right">—</TableCell>
