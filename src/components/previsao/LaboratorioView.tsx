@@ -39,13 +39,18 @@ export interface Laboratorio {
     rendimento: {
       taxa_depositos_mes: number; saldo_depositos_base: number; crescimento_saldo_depositos_12m_observado: number;
       saldo_aplicacoes_implicito: number; mape_aderencia_pct: number; periodo_dados: [string, string];
+      /** 11/12/2026: calibra ate 6 meses antes do fim e preve os 6 ultimos */
+      teste_fora_amostra?: { calibracao: [string, string]; teste: [string, string]; mape_mensal_pct: number; erro_total_pct: number } | null;
     };
     ultimo_mes_realizado: string;
   };
   backtest: {
-    cortes: string[]; horizonte_meses: number; janelas: number;
+    cortes: string[]; horizonte_meses: number; janelas: number; passo_meses?: number;
     metricas: Record<string, Record<string, MetricaModelo>>;
-    correcao_vies: Record<string, { fator: number; aplicada: boolean; vies_medio_12m_pct: number }>;
+    correcao_vies: Record<string, {
+      fator: number; aplicada: boolean; vies_medio_12m_pct: number; motivo?: string | null;
+      teste?: { janelas_avaliadas: number; erro_abs_12m_sem_correcao: number; erro_abs_12m_com_correcao: number; pior_janela_sem_correcao: number; pior_janela_com_correcao: number } | Record<string, never>;
+    }>;
     observacao: string;
   };
   desafiante: {
@@ -251,7 +256,7 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
           <CardHeader>
             <CardTitle className="text-base">Backtest dos modelos candidatos · {selecao}</CardTitle>
             <CardDescription>
-              {lab.backtest.janelas} cortes ({lab.backtest.cortes[0]} a {lab.backtest.cortes[lab.backtest.cortes.length - 1]}, a cada 3 meses), prevendo {lab.backtest.horizonte_meses} meses à frente em cada um.
+              {lab.backtest.janelas} cortes ({lab.backtest.cortes[0]} a {lab.backtest.cortes[lab.backtest.cortes.length - 1]}, {(lab.backtest.passo_meses ?? 3) === 1 ? 'um por mês' : `a cada ${lab.backtest.passo_meses ?? 3} meses`}), prevendo {lab.backtest.horizonte_meses} meses à frente em cada um.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -279,6 +284,13 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
               Viés negativo = o modelo previu abaixo do realizado. {lab.backtest.observacao}
               {lab.backtest.correcao_vies[selecao]?.aplicada &&
                 ` No desafiante de ${selecao}, a combinação foi corrigida pelo viés médio (×${lab.backtest.correcao_vies[selecao].fator.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}).`}
+              {(() => {
+                const c = lab.backtest.correcao_vies[selecao];
+                const t = c?.teste && 'janelas_avaliadas' in c.teste ? c.teste : null;
+                if (!c || c.aplicada || !t) return null;
+                const n = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+                return ` Correção de viés desligada: testada fora da amostra em ${t.janelas_avaliadas} janelas, o erro no total de 12 meses ficaria em ${n(t.erro_abs_12m_com_correcao)}% (sem correção: ${n(t.erro_abs_12m_sem_correcao)}%) e a pior janela em ${n(t.pior_janela_com_correcao)}% (sem correção: ${n(t.pior_janela_sem_correcao)}%).`;
+              })()}
               {selecao === 'Rendimento' && ' Em Rendimento, o desafiante usa o modelo estrutural (ao lado), não estes modelos.'}
             </p>
           </CardContent>
@@ -348,7 +360,10 @@ export default function LaboratorioView({ lab, categorias }: { lab: Laboratorio;
           <CardTitle className="text-base">Rendimento estrutural: de onde vem</CardTitle>
           <CardDescription>
             Últimos 12 meses ({mesCurto(ultimos12[0])} a {mesCurto(ultimos12[ultimos12.length - 1])}): {mi(dj12)} da remuneração dos depósitos judiciais ({Math.round((dj12 / (dj12 + ap12)) * 100)}%, taxa fixa) e {mi(ap12)} das aplicações próprias ({Math.round((ap12 / (dj12 + ap12)) * 100)}%, acompanham a Selic).
-            Aderência do modelo no período com dados ({r.periodo_dados.map(mesCurto).join(' a ')}): erro médio mensal de {r.mape_aderencia_pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%.
+            Aderência do modelo no período com dados ({r.periodo_dados.map(mesCurto).join(' a ')}): erro médio mensal de {r.mape_aderencia_pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% (medido nos mesmos meses da calibração).
+            {r.teste_fora_amostra && (
+              <> Teste fora da amostra (calibrado até {mesCurto(r.teste_fora_amostra.calibracao[1])}, prevendo {r.teste_fora_amostra.teste.map(mesCurto).join(' a ')}): erro médio mensal de {r.teste_fora_amostra.mape_mensal_pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% e erro no total do período de {pct(r.teste_fora_amostra.erro_total_pct)}.</>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent>

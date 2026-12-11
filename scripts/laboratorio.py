@@ -8,8 +8,9 @@ para a equipe comparar e decidir se promove.
 
 Fases da proposta "Previsao da Arrecadacao - Proposta de Aprofundamento dos
 Modelos" implementadas aqui:
-  1. Backtest multi-origem (cortes a cada 3 meses, 12 meses a frente) com
-     Naive Sazonal, ETS, Theta, ARIMA e a combinacao ETS+Theta+ARIMA;
+  1. Backtest multi-origem (cortes mensais, ~35 janelas, 12 meses a frente)
+     com Naive Sazonal, ETS, Theta, ARIMA, "ultimos 12 meses x crescimento"
+     e a combinacao ETS+Theta+ARIMA+Ult.12m;
      erro no total de 12 meses, vies e faixas de 80% calibradas pelos
      erros reais (abordagem conforme, por quantis empiricos).
   2. Premissas economicas do Focus/BCB (Selic e IPCA anuais), buscadas a
@@ -21,8 +22,9 @@ Modelos" implementadas aqui:
                       (saldo implicito x Selic mensal)
 
 Desafiante por categoria:
-  - Judicial e Extra Judicial: combinacao ETS+Theta+ARIMA (sobre log), com
-    correcao do vies medido no backtest quando o vies tem sinal consistente.
+  - Judicial e Extra Judicial: combinacao ETS+Theta+ARIMA (sobre log) +
+    ultimos 12 meses x crescimento. A correcao de vies foi desligada em
+    11/12/2026 (piorava o erro no teste fora da amostra); o teste segue no JSON.
   - Rendimento: modelo estrutural acima.
   - Depois de dez/2027 (todas): cresce IPCA Focus do ano + crescimento real
     (premissa), +- 2 p.p. nos cenarios conservador/otimista.
@@ -72,18 +74,29 @@ URL_FOCUS = "https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/oda
 ANOS_HISTORICO_REAL = 4
 REAL_HISTORICO_RESERVA = {"Judicial": 0.084, "Extra Judicial": 0.067}  # medido em 26/11/2026 (out/26 vs out/22)
 TAXA_DJ_MES = 0.0028             # taxa contratual da remuneracao dos depositos judiciais (memoria de calculo)
-N_JANELAS = 7
-PASSO = 3
+# Backtest com corte mensal (11/12/2026): ~35 janelas no lugar de 7 (a cada 3
+# meses) - metricas e faixas de 80% mais estaveis.
+N_JANELAS = 35
+PASSO = 1
 H_BACKTEST = 12
+# "Ultimos 12 meses x crescimento": mesmo mes do ano anterior x (12m / 12m
+# anteriores), com o crescimento limitado a [-10%, +25%].
+CRESC_U12_MIN, CRESC_U12_MAX = 0.90, 1.25
+# Teste honesto (11/12/2026, 23 janelas jan/24-nov/25): a correcao de vies
+# piorou o Judicial (erro 12m 7,4% -> 8,5%) e a pior janela do Extra Judicial
+# (32,5% -> 43,8%). Fica desligada; o teste continua sendo reportado.
+APLICAR_CORRECAO_VIES = False
 
 NOMES_MODELOS = {
     "SeasonalNaive": "Naive Sazonal",
     "AutoETS": "ETS",
     "AutoTheta": "Theta",
     "AutoARIMA": "ARIMA sazonal",
-    "Combinacao": "Combinação ETS+Theta+ARIMA",
+    "Ult12Cresc": "Últimos 12 meses × crescimento",
+    "Combinacao": "Combinação ETS+Theta+ARIMA+Últ. 12m",
 }
-COMBINA = ["AutoETS", "AutoTheta", "AutoARIMA"]
+COMBINA = ["AutoETS", "AutoTheta", "AutoARIMA", "Ult12Cresc"]
+MODELOS_SF = ["AutoETS", "AutoTheta", "AutoARIMA"]
 
 
 # ---------------------------------------------------------------------------
@@ -185,11 +198,66 @@ def rodar_backtest(long: pd.DataFrame) -> pd.DataFrame:
 
     sf = StatsForecast(models=modelos_sf(), freq="MS", n_jobs=1)
     cv = sf.cross_validation(df=long, h=H_BACKTEST, n_windows=N_JANELAS, step_size=PASSO)
-    for m in ["SeasonalNaive"] + COMBINA + ["y"]:
+    for m in ["SeasonalNaive"] + MODELOS_SF + ["y"]:
         cv[m] = np.exp(cv[m])
+    cv["cutoff"] = pd.to_datetime(cv["cutoff"])
+    cv["ds"] = pd.to_datetime(cv["ds"])
+    cv["Ult12Cresc"] = np.nan
+    for (uid, cut), idx in cv.groupby(["unique_id", "cutoff"]).groups.items():
+        hist = long[(long.unique_id == uid) & (pd.to_datetime(long.ds) <= cut)]
+        s = pd.Series(np.exp(hist["y"].values), index=pd.to_datetime(hist["ds"].values))
+        cv.loc[idx, "Ult12Cresc"] = ult12_cresc(s, cv.loc[idx, "ds"]).values
     cv["Combinacao"] = cv[COMBINA].mean(axis=1)
     cv["h"] = cv.groupby(["unique_id", "cutoff"]).cumcount() + 1
     return cv
+
+
+def fator_cresc_u12(s: pd.Series) -> float:
+    """Crescimento dos ultimos 12 meses contra os 12 anteriores, limitado."""
+    if len(s) < 24:
+        return 1.0
+    g = s.iloc[-12:].sum() / s.iloc[-24:-12].sum()
+    return float(np.clip(g, CRESC_U12_MIN, CRESC_U12_MAX))
+
+
+def ult12_cresc(s: pd.Series, datas) -> pd.Series:
+    """Previsao mensal = mesmo mes de 12 meses antes (ou mais antigo, se o
+    horizonte passar de 12) x crescimento dos ultimos 12 meses."""
+    g = fator_cresc_u12(s)
+    out = []
+    for d in pd.to_datetime(pd.Series(datas)).tolist():
+        ref, k = d - pd.DateOffset(months=12), 1
+        while ref > s.index[-1]:
+            ref, k = ref - pd.DateOffset(months=12), k + 1
+        out.append(float(s.get(ref, s.iloc[-12:].mean())) * g ** k)
+    return pd.Series(out, index=pd.to_datetime(pd.Series(datas)).values)
+
+
+def teste_correcao_vies(cv: pd.DataFrame, cat: str) -> dict:
+    """Teste honesto da regra de correcao de vies anterior: em cada janela, a
+    correcao so usa janelas cujo resultado de 12 meses ja era conhecido no corte
+    (corte <= corte atual - 12 meses), amostradas a cada 3 meses (7 mais recentes)."""
+    g = cv[cv.unique_id == cat]
+    tot = g.groupby("cutoff").agg(prev=("Combinacao", "sum"), y=("y", "sum")).sort_index()
+    tot["erro"] = tot["prev"] / tot["y"] - 1
+    sem, com = [], []
+    for cut, row in tot.iterrows():
+        passado = tot[tot.index <= cut - pd.DateOffset(months=12)]["erro"].values
+        if len(passado) < 4:
+            continue
+        fator, _ = correcao_vies(list(passado[::-1][::3][:7][::-1] * 100))
+        sem.append(row["erro"])
+        com.append((1 + row["erro"]) * fator - 1)
+    if not sem:
+        return {}
+    sem, com = np.array(sem), np.array(com)
+    return {
+        "janelas_avaliadas": int(len(sem)),
+        "erro_abs_12m_sem_correcao": round(float(np.mean(np.abs(sem)) * 100), 2),
+        "erro_abs_12m_com_correcao": round(float(np.mean(np.abs(com)) * 100), 2),
+        "pior_janela_sem_correcao": round(float(np.max(np.abs(sem)) * 100), 2),
+        "pior_janela_com_correcao": round(float(np.max(np.abs(com)) * 100), 2),
+    }
 
 
 def metricas_backtest(cv: pd.DataFrame) -> dict:
@@ -218,7 +286,7 @@ def correcao_vies(erros12: list[float]) -> tuple[float, bool]:
     so se o erro teve o mesmo sinal em pelo menos 5 de cada 7 janelas.
     Limitado a [0,90; 1,15]."""
     e = np.array(erros12) / 100
-    consistente = max((e < 0).mean(), (e > 0).mean()) >= 5 / 7
+    consistente = len(e) > 0 and max((e < 0).mean(), (e > 0).mean()) >= 5 / 7
     if not consistente:
         return 1.0, False
     fator = 1 / (1 + e.mean())
@@ -248,8 +316,14 @@ def projetar_combinacao(long: pd.DataFrame, h: int) -> pd.DataFrame:
     fc = sf.forecast(df=long[long.unique_id != "Rendimento"], h=h)
     if "unique_id" not in fc.columns:
         fc = fc.reset_index()
-    for m in COMBINA:
+    fc["ds"] = pd.to_datetime(fc["ds"])
+    for m in MODELOS_SF:
         fc[m] = np.exp(fc[m])
+    fc["Ult12Cresc"] = np.nan
+    for uid, idx in fc.groupby("unique_id").groups.items():
+        hist = long[long.unique_id == uid]
+        s = pd.Series(np.exp(hist["y"].values), index=pd.to_datetime(hist["ds"].values))
+        fc.loc[idx, "Ult12Cresc"] = ult12_cresc(s, fc.loc[idx, "ds"]).values
     fc["Combinacao"] = fc[COMBINA].mean(axis=1)
     return fc
 
@@ -314,6 +388,30 @@ def rendimento_estrutural(df: pd.DataFrame, dj: pd.DataFrame, datas: pd.Datetime
     razao = (rend.loc[comum] / ajuste).values
     lo, hi = np.quantile(razao, [0.10, 0.90])
 
+    # teste fora da amostra: calibra ate 6 meses antes do fim e preve os 6 ultimos
+    # (saldo dos depositos cresce pelo IPCA Focus; aplicacoes x Selic realizada)
+    fora = None
+    n_teste = 6
+    if len(comum) >= n_teste + 6:
+        cal, tst = comum[:-n_teste], comum[-n_teste:]
+        sdj = dj.loc[:cal[-1], "saldo_remuneravel_medio"]
+        saldo_dj_cal = float(sdj.iloc[-3:].mean())
+        saldo_ap_cal = float(saldo_aplic_impl.loc[cal].iloc[-12:].median())
+        prev = []
+        for m, d in enumerate(tst, start=1):
+            g = valor_ano(focus["IPCA"], d.year) / 100
+            prev.append(saldo_dj_cal * (1 + g) ** (m / 12) * TAXA_DJ_MES + saldo_ap_cal * selic.loc[d] / 12)
+        prev = pd.Series(prev, index=tst)
+        real = rend.loc[tst]
+        fora = {
+            "calibracao": [cal[0].strftime("%Y-%m"), cal[-1].strftime("%Y-%m")],
+            "teste": [tst[0].strftime("%Y-%m"), tst[-1].strftime("%Y-%m")],
+            "mape_mensal_pct": round(float(np.mean(np.abs(prev - real) / real) * 100), 2),
+            "erro_total_pct": round(float((prev.sum() / real.sum() - 1) * 100), 2),
+            "previsto": serie_json(prev),
+            "realizado": serie_json(real),
+        }
+
     return {
         "cenarios": cen,
         "componentes": comp,
@@ -330,6 +428,7 @@ def rendimento_estrutural(df: pd.DataFrame, dj: pd.DataFrame, datas: pd.Datetime
             "crescimento_saldo_depositos_12m_observado": round(cresc_dj_12m, 4),
             "saldo_aplicacoes_implicito": round(saldo_aplic_base, 2),
             "mape_aderencia_pct": round(mape_aderencia, 2),
+            "teste_fora_amostra": fora,
             "periodo_dados": [comum[0].strftime("%Y-%m"), comum[-1].strftime("%Y-%m")],
         },
     }
@@ -380,8 +479,17 @@ def rodar(base_path: str, depositos_path: str, ate_ano: int | None = None) -> di
     fc = projetar_combinacao(long, len(datas_modelo))
     desafiante, metodo, correcoes, faixas_out = {}, {}, {}, {}
     for cat in ("Judicial", "Extra Judicial"):
-        fator, consistente = correcao_vies(metricas[cat]["Combinacao"]["erros_12m_por_janela"])
-        correcoes[cat] = {"fator": round(fator, 4), "aplicada": consistente, "vies_medio_12m_pct": metricas[cat]["Combinacao"]["vies_12m"]}
+        teste = teste_correcao_vies(cv, cat)
+        if APLICAR_CORRECAO_VIES:
+            fator, consistente = correcao_vies(metricas[cat]["Combinacao"]["erros_12m_por_janela"][::-1][::3][:7][::-1])
+        else:
+            fator, consistente = 1.0, False
+        correcoes[cat] = {
+            "fator": round(fator, 4), "aplicada": consistente,
+            "vies_medio_12m_pct": metricas[cat]["Combinacao"]["vies_12m"],
+            "motivo": None if APLICAR_CORRECAO_VIES else "Desligada: no teste fora da amostra a correção não reduziu o erro.",
+            "teste": teste,
+        }
         faixa = faixas_empiricas(cv, cat, fator)
         faixas_out[cat] = faixa
         g = fc[fc.unique_id == cat].set_index("ds")["Combinacao"] * fator
@@ -404,8 +512,8 @@ def rodar(base_path: str, depositos_path: str, ate_ano: int | None = None) -> di
         cen = {nome: pd.concat([cen[nome], estender_anual(g, ate, taxas[nome])]) for nome in cen}
         desafiante[cat] = cen
         metodo[cat] = (
-            f"Combinação ETS + Theta + ARIMA sobre log, de {datas_modelo[0]:%m/%Y} a {datas_modelo[-1]:%m/%Y}"
-            + (f", corrigida pelo viés do backtest (×{br(fator, 3)})" if consistente else ", sem correção de viés (viés sem sinal consistente)")
+            f"Combinação ETS + Theta + ARIMA (sobre log) + últimos 12 meses × crescimento, de {datas_modelo[0]:%m/%Y} a {datas_modelo[-1]:%m/%Y}"
+            + (f", corrigida pelo viés do backtest (×{br(fator, 3)})" if consistente else ", sem correção de viés")
             + "; faixa de 80% calibrada pelos erros reais. Depois de 2027: conservador = IPCA Focus; base = IPCA + PIB Focus; "
             + f"otimista = IPCA + {br(real_hist[cat] * 100, 1)}% real (média histórica da categoria)."
         )
@@ -456,11 +564,12 @@ def rodar(base_path: str, depositos_path: str, ate_ano: int | None = None) -> di
         "backtest": {
             "cortes": cortes,
             "horizonte_meses": H_BACKTEST,
-            "janelas": N_JANELAS,
+            "janelas": len(cortes),
+            "passo_meses": PASSO,
             "metricas": metricas,
             "correcao_vies": correcoes,
             "faixas_80": faixas_out,
-            "observacao": "Modelos sem variáveis exógenas, sobre log. SARIMAX e Random Forest oficiais não entram nesta comparação.",
+            "observacao": "ETS, Theta e ARIMA sem variáveis exógenas, sobre log; \"últimos 12 meses × crescimento\" = mesmo mês do ano anterior × crescimento dos últimos 12 meses (limitado a −10%/+25%). SARIMAX e Random Forest oficiais não entram nesta comparação.",
         },
         "desafiante": {
             "metodo": metodo,
