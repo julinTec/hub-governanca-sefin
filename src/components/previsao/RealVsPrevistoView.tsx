@@ -23,7 +23,7 @@ import {
 // alimentada pela aba "Importar dados" a partir da aba Consolidado da planilha
 // ARRECADACAO) com o que a execucao selecionada PREVIU pra cada mes:
 //   - meses dentro da janela de backtest -> previsao fora da amostra do modelo
-//     vencedor por MAPE (o modelo nao viu esses meses no treino);
+//     modelo usado na projecao (o modelo nao viu esses meses no treino);
 //   - meses depois do fim do historico usado -> projecao do cenario base
 //     (com conservador/otimista e IC 95% como referencia).
 // O realizado vem sempre do banco (o mais atual), nao do snapshot gravado na
@@ -98,8 +98,11 @@ interface LinhaMes {
 
 /** Previsto x real de uma categoria, de jan/2026 ate o fim da projecao. */
 function linhasDaCategoria(dados: CategoriaResultado, real: SerieReal | null, categoria: string, semRestituicao: boolean): LinhaMes[] {
-  const vencedor = dados.modelos[dados.modelo_vencedor_mape as keyof typeof dados.modelos];
-  const backtest = vencedor?.previsao_teste ?? {};
+  // Backtest do MESMO modelo que projeta o futuro (ex.: Random Forest fixado
+  // pela equipe no Extra Judicial/Rendimento), nao do vencedor por MAPE.
+  const modeloProj = dados.modelos[(dados.projecao_cenario_modelo ?? dados.modelo_vencedor_mape) as keyof typeof dados.modelos]
+    ?? dados.modelos[dados.modelo_vencedor_mape as keyof typeof dados.modelos];
+  const backtest = modeloProj?.previsao_teste ?? {};
   const base = dados.cenarios_futuros.base?.previsao ?? {};
   const meses = Array.from(new Set([...Object.keys(backtest), ...Object.keys(base)]))
     .filter((m) => m >= `${ANO_INICIAL}-01-01`)
@@ -200,9 +203,9 @@ export default function RealVsPrevistoView({ categorias, real, carregandoReal, e
   // Modelos usados (nome por categoria), pra legenda/explicacao
   const descricaoModelos = (selecao === TOTAL ? nomesCat : [selecao]).map((c) => {
     const d = categorias[c];
-    const venc = NOME_MODELO[d.modelo_vencedor_mape] ?? d.modelo_vencedor_mape;
     const proj = NOME_MODELO[d.projecao_cenario_modelo ?? 'sarimax'] ?? d.projecao_cenario_modelo;
-    return { categoria: c, venc, proj };
+    const venc = NOME_MODELO[d.modelo_vencedor_mape] ?? d.modelo_vencedor_mape;
+    return { categoria: c, venc: proj, proj, vencedorMape: venc };
   });
 
   // Notas Explicativas (se houver Provider): marcador no mes + texto no tooltip
@@ -342,7 +345,7 @@ export default function RealVsPrevistoView({ categorias, real, carregandoReal, e
         <CardHeader>
           <CardTitle className="text-base">Arrecadação real × previsão — {selecao === TOTAL ? 'total' : selecao}</CardTitle>
           <CardDescription>
-            Barras = realizado (aba Consolidado, importado em "Importar dados"). Linha azul = previsto. Antes da linha tracejada, a previsão é o backtest fora da amostra do modelo vencedor; depois, a projeção do cenário base, com faixa de IC 95%{selecao === TOTAL ? ' (só por categoria)' : ''} e cenários conservador/otimista.
+            Barras = realizado (aba Consolidado, importado em "Importar dados"). Linha azul = previsto. Antes da linha tracejada, a previsão é o backtest fora da amostra do modelo usado na projeção; depois, a projeção do cenário base, com faixa de IC 95%{selecao === TOTAL ? ' (só por categoria)' : ''} e cenários conservador/otimista.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -414,7 +417,7 @@ export default function RealVsPrevistoView({ categorias, real, carregandoReal, e
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             {descricaoModelos.map((d) => (
               <span key={d.categoria}>
-                <strong className="text-foreground">{d.categoria}:</strong> backtest {d.venc} · projeção {d.proj}
+                <strong className="text-foreground">{d.categoria}:</strong> {d.proj} (backtest e projeção){d.vencedorMape !== d.proj ? ` · menor MAPE no backtest: ${d.vencedorMape}` : ''}
               </span>
             ))}
           </div>

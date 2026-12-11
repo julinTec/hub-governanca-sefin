@@ -691,8 +691,8 @@ export function ComparativoCategoriasView({ categorias }: { categorias: Record<s
 
   const configPrevisao: ChartConfig = Object.fromEntries(
     entradas.map(([cat, dados]) => {
-      const vencedor = dados.modelos[dados.modelo_vencedor_mape as keyof typeof dados.modelos];
-      return [cat, { label: `${cat} (${vencedor?.nome ?? '—'})`, color: corPorCategoria[cat] }];
+      const nomeProj = NOME_MODELO_PROJECAO[dados.projecao_cenario_modelo ?? 'sarimax'] ?? dados.projecao_cenario_modelo;
+      return [cat, { label: `${cat} (${nomeProj ?? '—'})`, color: corPorCategoria[cat] }];
     })
   );
 
@@ -927,7 +927,8 @@ export function CategoriaResultadoView({ dados }: { dados: CategoriaResultado })
         {dados.variaveis_exogenas.length > 0 && (
           <span className="text-sm text-muted-foreground">· Exógenas: {dados.variaveis_exogenas.join(', ')}</span>
         )}
-        <Badge variant="secondary">Vencedor (menor MAPE): {dados.modelos[dados.modelo_vencedor_mape as keyof typeof dados.modelos]?.nome}</Badge>
+        <Badge>Projeção: {NOME_MODELO_PROJECAO[dados.projecao_cenario_modelo ?? 'sarimax'] ?? dados.projecao_cenario_modelo}</Badge>
+        <Badge variant="secondary">Menor MAPE no backtest: {dados.modelos[dados.modelo_vencedor_mape as keyof typeof dados.modelos]?.nome}</Badge>
       </div>
 
       <Tabs defaultValue="previsao">
