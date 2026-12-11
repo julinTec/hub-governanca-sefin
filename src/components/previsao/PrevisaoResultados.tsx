@@ -775,29 +775,31 @@ export function ComparativoCategoriasView({ categorias }: { categorias: Record<s
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Resumo por categoria</CardTitle>
-          <CardDescription>Números-chave da execução selecionada, lado a lado. &quot;Projeção&quot; = modelo que projeta o futuro.</CardDescription>
+          <CardDescription>Números-chave da execução selecionada, lado a lado. &quot;Modelo da projeção&quot; é o que gera os valores futuros; MAPE e R² são desse modelo no teste com os meses já realizados. A última coluna só mostra qual modelo errou menos nesse teste, para comparação.</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Categoria</TableHead>
-                <TableHead>Modelo vencedor</TableHead>
+                <TableHead>Modelo da projeção</TableHead>
                 <TableHead>MAPE</TableHead>
                 <TableHead>R²</TableHead>
                 <TableHead>Robustez</TableHead>
-                <TableHead>Projeção</TableHead>
+                <TableHead>Menor erro no teste (comparação)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {entradas.map(([cat, dados]) => {
                 const vencedor = dados.modelos[dados.modelo_vencedor_mape as keyof typeof dados.modelos];
+                const chaveProj = dados.projecao_cenario_modelo ?? 'sarimax';
+                const proj = dados.modelos[chaveProj as keyof typeof dados.modelos] ?? vencedor;
                 return (
                   <TableRow key={cat}>
                     <TableCell className="font-medium" style={{ color: corPorCategoria[cat] }}>{cat}</TableCell>
-                    <TableCell>{vencedor?.nome ?? '—'}</TableCell>
-                    <TableCell>{vencedor ? `${vencedor.metricas.mape.toFixed(2)}%` : '—'}</TableCell>
-                    <TableCell>{vencedor?.metricas.r2 !== null && vencedor?.metricas.r2 !== undefined ? vencedor.metricas.r2.toFixed(3) : '—'}</TableCell>
+                    <TableCell className="font-semibold">{NOME_MODELO_PROJECAO[chaveProj] ?? chaveProj}</TableCell>
+                    <TableCell>{proj ? `${proj.metricas.mape.toFixed(2)}%` : '—'}</TableCell>
+                    <TableCell>{proj?.metricas.r2 !== null && proj?.metricas.r2 !== undefined ? proj.metricas.r2.toFixed(3) : '—'}</TableCell>
                     <TableCell>
                       {dados.validacao_robustez ? (
                         dados.validacao_robustez.vencedor_estavel
@@ -807,7 +809,7 @@ export function ComparativoCategoriasView({ categorias }: { categorias: Record<s
                         <span className="text-muted-foreground text-xs">—</span>
                       )}
                     </TableCell>
-                    <TableCell>{NOME_MODELO_PROJECAO[dados.projecao_cenario_modelo ?? 'sarimax'] ?? dados.projecao_cenario_modelo}</TableCell>
+                    <TableCell className="text-muted-foreground">{vencedor?.nome ?? '—'}</TableCell>
                   </TableRow>
                 );
               })}
@@ -966,6 +968,34 @@ function ResultadosPrevisaoView({
   modelosOrdenados: [string, ModeloResultado][];
   mesesTeste: number;
 }) {
+  // Card do RF: vem antes do SARIMAX quando o RF e o modelo da projecao.
+  const cartaoRF = dados.modelos.random_forest?.importancia_variaveis && dados.modelos.random_forest.importancia_variaveis.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2 flex-wrap">
+              Importância de variáveis (Random Forest)
+              {dados.projecao_cenario_modelo === 'random_forest' && (
+                <Badge className="text-xs font-normal">modelo usado na projeção</Badge>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {(() => {
+              const imps = dados.modelos.random_forest.importancia_variaveis;
+              const max = Math.max(...imps.map((i) => Math.abs(i.importancia_pct_inc_mse)), 1);
+              return imps.map((i) => (
+                <div key={i.variavel} className="flex items-center gap-3">
+                  <span className="w-40 shrink-0 text-sm text-muted-foreground truncate">{i.variavel}</span>
+                  <div className="h-2.5 flex-1 rounded-full bg-muted overflow-hidden">
+                    <div className="h-full rounded-full" style={{ width: `${Math.max(4, (Math.abs(i.importancia_pct_inc_mse) / max) * 100)}%`, background: COR_RF }} />
+                  </div>
+                </div>
+              ));
+            })()}
+          </CardContent>
+        </Card>
+      );
+
   return (
     <div className="space-y-6">
       <Card>
@@ -1135,11 +1165,15 @@ function ResultadosPrevisaoView({
         </CardContent>
       </Card>
 
+      {dados.projecao_cenario_modelo === 'random_forest' && cartaoRF}
       {dados.modelos.sarimax.coeficientes && dados.modelos.sarimax.coeficientes.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2 flex-wrap">
               Coeficientes do SARIMAX
+              {(dados.projecao_cenario_modelo ?? 'sarimax') !== 'sarimax' && (
+                <Badge variant="outline" className="text-xs font-normal">modelo de comparação — não usado na projeção</Badge>
+              )}
               {formatOrdem(dados.modelos.sarimax.ordem) && (
                 <Badge variant="outline" className="font-mono text-xs font-normal">
                   ordem {formatOrdem(dados.modelos.sarimax.ordem)}
@@ -1179,27 +1213,7 @@ function ResultadosPrevisaoView({
         </Card>
       )}
 
-      {dados.modelos.random_forest?.importancia_variaveis && dados.modelos.random_forest.importancia_variaveis.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Importância de variáveis (Random Forest)</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {(() => {
-              const imps = dados.modelos.random_forest.importancia_variaveis;
-              const max = Math.max(...imps.map((i) => Math.abs(i.importancia_pct_inc_mse)), 1);
-              return imps.map((i) => (
-                <div key={i.variavel} className="flex items-center gap-3">
-                  <span className="w-40 shrink-0 text-sm text-muted-foreground truncate">{i.variavel}</span>
-                  <div className="h-2.5 flex-1 rounded-full bg-muted overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${Math.max(4, (Math.abs(i.importancia_pct_inc_mse) / max) * 100)}%`, background: COR_RF }} />
-                  </div>
-                </div>
-              ));
-            })()}
-          </CardContent>
-        </Card>
-      )}
+      {dados.projecao_cenario_modelo !== 'random_forest' && cartaoRF}
     </div>
   );
 }
